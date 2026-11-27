@@ -22,11 +22,23 @@ Full instructions, API examples and the architecture write-up are in
 
 | | |
 |---|---|
+| **Deployed dashboard** | https://geofence-web-871k.onrender.com |
+| **Deployed API** | https://geofence-api-871k.onrender.com — try [`/health`](https://geofence-api-871k.onrender.com/health) |
+| Alert stream | `wss://geofence-api-871k.onrender.com/ws/alerts` |
 | Walkthrough video | *(add the unlisted YouTube / Loom link here)* |
-| Deployed dashboard | *(add the Vercel / Netlify URL here)* |
-| Deployed API | *(add the API URL here)* |
 | Docker Hub image | *(add `<user>/geofence-alerts-api:1.0.0` here)* |
 | UI design canvas | *(private Claude artifact — share before sending)* |
+
+Both services run on Render's free plans, deployed from
+[`render.yaml`](./render.yaml). Two consequences for anyone reviewing this:
+the API sleeps after 15 minutes idle and takes roughly 50 seconds to answer
+the first request after that (the dashboard's transport pill shows it
+reconnecting, then going live), and the free Postgres instance expires on
+**27 December 2026**.
+
+The deployment is seeded with the San Francisco scenario — four zones, one of
+each category, five vehicles and two alert rules — so the dashboard shows a
+working system on first load rather than an empty one.
 
 ---
 
