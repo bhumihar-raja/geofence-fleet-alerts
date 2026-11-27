@@ -1,0 +1,86 @@
+# Render Blueprint: database, API and dashboard in one deploy.
+#
+# Render Dashboard -> New -> Blueprint -> pick this repo. Everything below is
+# created and wired together; the only manual step is noted under the static
+# site's VITE_API_BASE_URL.
+#
+# Free plans are used throughout so this costs nothing to review. Two
+# consequences worth knowing: a free web service sleeps after 15 minutes of
+# inactivity and takes ~50s to wake (the dashboard's socket reconnects by
+# itself when it does), and a free Postgres instance expires after 30 days.
+
+databases:
+  - name: geofence-db
+    plan: free
+    databaseName: geofence
+    user: geofence
+    postgresMajorVersion: "16"
+
+services:
+  # ---------------------------------------------------------------------
+  # API — built from backend/Dockerfile
+  # ---------------------------------------------------------------------
+  - type: web
+    name: geofence-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: geofence-db
+          property: connectionString
+
+      # Render injects PORT; the server reads it.
+
+      # Tightened to the dashboard's origin once it has one. Left open so
+      # the first deploy works before the static site exists.
+      - key: CORS_ALLOWED_ORIGINS
+        value: "*"
+
+      # Loads the San Francisco scenario into an empty database so a
+      # reviewer opening the dashboard sees a working system, not a blank
+      # one. Set to false for an empty instance.
+      - key: SEED_DEMO_DATA
+        value: "true"
+
+      - key: LOCATION_RATE_LIMIT_PER_MINUTE
+        value: "120"
+
+      # Uncomment to require X-API-Key on every route except /health.
+      # The dashboard then needs VITE_API_KEY set to the same value.
+      # - key: API_KEY
+      #   generateValue: true
+
+  # ---------------------------------------------------------------------
+  # Dashboard — static Vite build
+  # ---------------------------------------------------------------------
+  - type: web
+    name: geofence-web
+    runtime: static
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: ./frontend/dist
+    pullRequestPreviewsEnabled: false
+    envVars:
+      # Vite inlines this at build time, so it cannot be read from the
+      # service at runtime and Render cannot interpolate another service's
+      # URL into it here. After the first deploy, set this to the API's
+      # URL (https://geofence-api-XXXX.onrender.com) and redeploy.
+      # The WebSocket URL is derived from it automatically, including the
+      # upgrade to wss://.
+      - key: VITE_API_BASE_URL
+        sync: false
+
+    routes:
+      # Single-page app: unknown paths are client-side routes, not 404s.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: "public, max-age=31536000, immutable"

@@ -12,6 +12,10 @@ dist/
 .env.local
 .env.*.local
 
+# Local agent tooling (references RENDER_API_KEY from the environment,
+# but kept out of the submission so a reviewer's clone stays clean)
+.mcp.json
+
 # Editors / OS
 .DS_Store
 .idea/

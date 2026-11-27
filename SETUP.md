@@ -489,7 +489,36 @@ Run). Set `DATABASE_URL` to a Postgres with PostGIS enabled, and
 
 **Frontend** — a static Vite build. On Vercel, Netlify or Cloudflare Pages
 set the root to `frontend/`, build with `npm run build`, publish `dist/`, and
-set `VITE_API_BASE_URL` and `VITE_WS_URL` in the build environment. They are
-inlined at build time, so changing them needs a rebuild, not a restart. Use
-`wss://` for the socket when the dashboard is served over HTTPS — a browser
-blocks an insecure socket from a secure page.
+set `VITE_API_BASE_URL` in the build environment. It is inlined at build
+time, so changing it needs a rebuild, not a restart. The alert socket URL is
+derived from it — including the upgrade to `wss://` when the API is on HTTPS,
+which a browser requires of a page served over TLS — so `VITE_WS_URL` only
+needs setting if the socket lives somewhere else entirely.
+
+### Render, in one blueprint
+
+`render.yaml` at the repo root describes the whole stack: a free Postgres
+instance, the API built from `backend/Dockerfile`, and the dashboard as a
+static site with the SPA rewrite already configured.
+
+1. Render Dashboard → **New → Blueprint** → select this repository.
+2. Render creates `geofence-db`, `geofence-api` and `geofence-web`, wiring
+   `DATABASE_URL` automatically.
+3. After the first deploy, copy the API's URL and set the static site's
+   `VITE_API_BASE_URL` to it, then redeploy the static site. Vite inlines the
+   value at build time, so Render cannot interpolate it for you.
+4. Optionally narrow `CORS_ALLOWED_ORIGINS` on the API from `*` to the
+   dashboard's origin.
+
+Two things to know about the free plans used in the blueprint. A free web
+service sleeps after 15 minutes idle and takes around 50 seconds to wake —
+the dashboard's socket reconnects on its own once it does, and the transport
+pill shows exactly that happening. A free Postgres instance expires after 30
+days.
+
+PostGIS is the one dependency worth checking first: the migration runs
+`CREATE EXTENSION IF NOT EXISTS postgis` on boot, which needs the database
+user to be allowed to create it. Render's managed Postgres supports PostGIS,
+and the blueprint's database owner has the rights. If a deploy fails at that
+line, connect with `psql` and run `CREATE EXTENSION postgis;` once by hand,
+then redeploy.

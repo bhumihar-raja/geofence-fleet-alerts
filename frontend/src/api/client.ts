@@ -15,8 +15,29 @@ import type {
 export const API_BASE_URL: string =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
+/**
+ * Derives the alert socket URL from the API's, so a deployment only has to
+ * configure one variable.
+ *
+ * The scheme matters: a browser refuses an insecure ws:// socket opened from
+ * an https:// page, so anything served over TLS must use wss://. Deriving it
+ * removes the chance of the two settings disagreeing.
+ */
+function deriveWsUrl(apiBase: string): string {
+  try {
+    const url = new URL(apiBase, window.location.origin);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.pathname = "/ws/alerts";
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return "ws://localhost:8080/ws/alerts";
+  }
+}
+
 export const WS_URL: string =
-  import.meta.env.VITE_WS_URL ?? "ws://localhost:8080/ws/alerts";
+  import.meta.env.VITE_WS_URL ?? deriveWsUrl(API_BASE_URL);
 
 const API_KEY: string | undefined = import.meta.env.VITE_API_KEY;
 
