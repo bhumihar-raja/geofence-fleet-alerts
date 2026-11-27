@@ -87,7 +87,8 @@ docker run --rm -p 5432:5432 \
 cd backend
 go mod download      # go.sum is committed, so this is checksum-verified
 export DATABASE_URL="postgres://geofence:geofence@localhost:5432/geofence?sslmode=disable"
-export SEED_DEMO_DATA=true      # optional
+export ALLOW_UNAUTHENTICATED=true   # or set API_KEY; the server refuses to start without one
+export SEED_DEMO_DATA=true          # optional
 go run ./cmd/server
 ```
 
@@ -112,6 +113,7 @@ All backend configuration is environment variables.
 | `DATABASE_URL` | *(required)* | Postgres DSN; the database must have PostGIS |
 | `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated origins, or `*` |
 | `API_KEY` | *(empty)* | When set, every route except `/health` requires `X-API-Key` |
+| `ALLOW_UNAUTHENTICATED` | *(unset)* | `true` to serve the API with no credential. **Required when `API_KEY` is unset — the server refuses to start otherwise** |
 | `LOCATION_RATE_LIMIT_PER_MINUTE` | `120` | Per-vehicle cap on `POST /vehicles/location`; `0` disables |
 | `SEED_DEMO_DATA` | *(unset)* | `true` loads the demo scenario on an empty database |
 
@@ -124,6 +126,27 @@ Frontend (build-time, since Vite inlines them):
 | `VITE_API_KEY` | *(unset — only needed if the API runs with `API_KEY`)* |
 
 ---
+
+### A note on authentication
+
+The deployed demo is readable without a credential on purpose, so a reviewer
+can exercise every endpoint with `curl`. That is a stated choice, not an
+oversight: the server **refuses to boot** unless either `API_KEY` is set or
+`ALLOW_UNAUTHENTICATED=true` is present, and it logs a warning naming exactly
+what is exposed when it runs open. A deployment cannot drift into serving
+driver names and live positions anonymously by forgetting a variable.
+
+Setting `API_KEY` requires `X-API-Key` on every route except `/health`. The
+key may also be passed as `?api_key=` on `/ws/alerts` alone, because browsers
+cannot set headers on a WebSocket handshake; it is rejected in the query
+string everywhere else, so a credential never ends up in browser history or a
+proxy log for an ordinary request. Comparison is constant-time.
+
+One limit worth stating plainly: a single shared key handed to a browser SPA
+is obscurity rather than access control, because Vite inlines `VITE_API_KEY`
+into the public bundle at build time. Real multi-user auth belongs behind a
+session flow with the server holding the credential — out of scope here, and
+noted rather than pretended away.
 
 ## API testing guide
 

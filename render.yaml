@@ -36,10 +36,19 @@ services:
 
       # Render injects PORT; the server reads it.
 
-      # Tightened to the dashboard's origin once it has one. Left open so
-      # the first deploy works before the static site exists.
+      # Scoped to the dashboard's origin rather than "*". Change this if you
+      # rename the static site; it has no effect on curl or other non-browser
+      # clients, which CORS does not govern.
       - key: CORS_ALLOWED_ORIGINS
-        value: "*"
+        value: "https://geofence-web-871k.onrender.com"
+
+      # This demo is deliberately readable without a credential so reviewers
+      # can exercise the API with curl. The server refuses to start without
+      # either API_KEY or this flag, so an open deployment is always a stated
+      # choice and never an omission. Remove this and set API_KEY below to
+      # lock it down.
+      - key: ALLOW_UNAUTHENTICATED
+        value: "true"
 
       # Loads the San Francisco scenario into an empty database so a
       # reviewer opening the dashboard sees a working system, not a blank
@@ -50,8 +59,12 @@ services:
       - key: LOCATION_RATE_LIMIT_PER_MINUTE
         value: "120"
 
-      # Uncomment to require X-API-Key on every route except /health.
-      # The dashboard then needs VITE_API_KEY set to the same value.
+      # Uncomment (and delete ALLOW_UNAUTHENTICATED above) to require
+      # X-API-Key on every route except /health. The dashboard then needs
+      # VITE_API_KEY set to the same value — note that Vite inlines it into
+      # the public bundle, so a shared key kept this way is obscurity, not
+      # access control. Real multi-user auth belongs behind a session flow
+      # with the server holding the credential.
       # - key: API_KEY
       #   generateValue: true
 

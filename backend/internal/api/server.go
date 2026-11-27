@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -141,9 +142,11 @@ func (s *Server) cors(next http.Handler) http.Handler {
 	})
 }
 
-// authenticate enforces the API key when one is configured. With API_KEY
-// unset the service is open, which is the default so a reviewer can clone and
-// run without extra setup.
+// authenticate enforces the API key.
+//
+// An empty APIKey reaches here only when the operator set
+// ALLOW_UNAUTHENTICATED=true; config.Load refuses to start otherwise, so the
+// open mode is a stated choice rather than a forgotten variable.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.APIKey == "" || r.URL.Path == "/health" {
@@ -151,14 +154,19 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			return
 		}
 
-		// Browsers cannot set headers on a WebSocket handshake, so the key
-		// may also arrive as a query parameter on that one route.
 		presented := r.Header.Get("X-API-Key")
-		if presented == "" {
+
+		// Browsers cannot set headers on a WebSocket handshake, so the key
+		// may arrive in the query string — but only on that one route.
+		// Everywhere else a URL-borne credential would leak into browser
+		// history, Referer headers and proxy logs for no benefit.
+		if presented == "" && r.URL.Path == "/ws/alerts" {
 			presented = r.URL.Query().Get("api_key")
 		}
 
-		if presented != s.cfg.APIKey {
+		// Constant time, so a wrong key cannot be recovered byte by byte
+		// from response timing.
+		if subtle.ConstantTimeCompare([]byte(presented), []byte(s.cfg.APIKey)) != 1 {
 			httpx.WriteError(w, http.StatusUnauthorized, time.Now(),
 				"unauthorized", "Provide a valid API key in the X-API-Key header.")
 			return

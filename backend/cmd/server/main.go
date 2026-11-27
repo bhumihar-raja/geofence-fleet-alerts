@@ -71,6 +71,13 @@ func run() error {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	if cfg.AllowAnonymous {
+		slog.Warn("serving without authentication",
+			"reason", "ALLOW_UNAUTHENTICATED=true",
+			"effect", "every endpoint except /health is reachable by anyone, "+
+				"including driver names, phone numbers and live positions")
+	}
+
 	serverErr := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "port", cfg.Port,

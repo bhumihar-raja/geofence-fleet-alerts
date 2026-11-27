@@ -11,11 +11,16 @@ import (
 
 // Config holds every knob the server reads at boot.
 type Config struct {
-	Port            string
-	DatabaseURL     string
-	AllowedOrigins  []string
-	APIKey          string // when empty, authentication is disabled
-	LocationRPM     int    // per-vehicle rate limit for POST /vehicles/location
+	Port           string
+	DatabaseURL    string
+	AllowedOrigins []string
+	// APIKey is required unless AllowAnonymous is set. Empty here means the
+	// operator explicitly chose to run the API open.
+	APIKey string
+	// AllowAnonymous records that running without authentication was a
+	// deliberate choice rather than an omission.
+	AllowAnonymous  bool
+	LocationRPM     int // per-vehicle rate limit for POST /vehicles/location
 	ShutdownTimeout time.Duration
 }
 
@@ -31,6 +36,18 @@ func Load() (Config, error) {
 
 	if cfg.DatabaseURL == "" {
 		return cfg, fmt.Errorf("DATABASE_URL is required")
+	}
+
+	// Fail closed. An unset API_KEY used to disable authentication silently,
+	// which meant a deployment that simply forgot to set it served driver
+	// names, phone numbers and live positions to anyone who asked. Running
+	// open is still supported — a reviewer cloning this repo should not need
+	// credentials — but it now has to be said out loud.
+	cfg.AllowAnonymous = env("ALLOW_UNAUTHENTICATED", "") == "true"
+	if cfg.APIKey == "" && !cfg.AllowAnonymous {
+		return cfg, fmt.Errorf(
+			"API_KEY is required: set it, or set ALLOW_UNAUTHENTICATED=true to serve this API " +
+				"without authentication on purpose")
 	}
 
 	rpm, err := strconv.Atoi(env("LOCATION_RATE_LIMIT_PER_MINUTE", "120"))

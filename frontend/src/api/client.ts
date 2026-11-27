@@ -15,6 +15,9 @@ import type {
 export const API_BASE_URL: string =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
+// Declared before WS_URL, which reads it while this module initialises.
+const API_KEY: string | undefined = import.meta.env.VITE_API_KEY;
+
 /**
  * Derives the alert socket URL from the API's, so a deployment only has to
  * configure one variable.
@@ -36,10 +39,25 @@ function deriveWsUrl(apiBase: string): string {
   }
 }
 
-export const WS_URL: string =
-  import.meta.env.VITE_WS_URL ?? deriveWsUrl(API_BASE_URL);
-
-const API_KEY: string | undefined = import.meta.env.VITE_API_KEY;
+/**
+ * The alert socket URL, carrying the API key when one is configured.
+ *
+ * A browser cannot set headers on a WebSocket handshake, so the key has to
+ * travel in the query string for this one route — the server accepts it
+ * nowhere else. Without this the documented auth setup would 401 the socket
+ * and the dashboard would silently fall back to polling forever.
+ */
+export const WS_URL: string = (() => {
+  const base = import.meta.env.VITE_WS_URL ?? deriveWsUrl(API_BASE_URL);
+  if (!API_KEY) return base;
+  try {
+    const url = new URL(base);
+    url.searchParams.set("api_key", API_KEY);
+    return url.toString();
+  } catch {
+    return base;
+  }
+})();
 
 /**
  * An error carrying the API's structured detail, so a form can show the
