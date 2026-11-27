@@ -64,6 +64,8 @@ export function VehiclesPage() {
   const [sendError, setSendError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<{
     inside: GeofenceMembership[];
+    entered: string[];
+    exited: string[];
     timeNs: string;
   } | null>(null);
 
@@ -140,14 +142,27 @@ export function VehiclesPage() {
     setResult(null);
 
     try {
+      // Read the authoritative "before" so the transition shown below is the
+      // same comparison the server makes, not a stale cached snapshot.
+      const previous = await api
+        .getVehicleLocation(vehicleId)
+        .then((r) => r.current_geofences.map((g) => g.geofence_id))
+        .catch(() => [] as string[]);
+
       const response = await api.updateLocation({
         vehicle_id: vehicleId,
         latitude: Number(lat),
         longitude: Number(lng),
         timestamp: timestamp.trim() || nowIso(),
       });
+
+      const now = response.current_geofences;
+      const nowIds = now.map((z) => z.geofence_id);
+
       setResult({
-        inside: response.current_geofences,
+        inside: now,
+        entered: now.filter((z) => !previous.includes(z.geofence_id)).map((z) => z.geofence_name),
+        exited: previous.filter((id) => !nowIds.includes(id)),
         timeNs: response.time_ns,
       });
       // The fleet table shows live position, so reflect the move at once.
@@ -425,6 +440,36 @@ export function VehiclesPage() {
                   <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "var(--text-secondary)" }}>
                     Last response
                   </p>
+                  {/* Entry and exit fire on a transition. Saying so when
+                      nothing changed is the difference between "the system
+                      is quiet" and "the system is broken". */}
+                  {result.entered.length === 0 && result.exited.length === 0 ? (
+                    <Banner
+                      kind="info"
+                      title="No zone change — so no alert was sent"
+                      details={[
+                        result.inside.length > 0
+                          ? `The vehicle was already inside ${result.inside
+                              .map((z) => z.geofence_name)
+                              .join(", ")}, and entry fires only on crossing in.`
+                          : "The vehicle was outside every zone before and after this fix.",
+                        "To see an alert, move it outside a zone first, then back in.",
+                      ]}
+                    />
+                  ) : (
+                    <Banner
+                      kind="success"
+                      title={
+                        [
+                          result.entered.length ? `Entered ${result.entered.join(", ")}` : "",
+                          result.exited.length ? `Left ${result.exited.length} zone(s)` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") + " — alerts pushed for any matching rule"
+                      }
+                    />
+                  )}
+
                   <p className="mono" style={{ margin: 0 }}>
                     location_updated:{" "}
                     <strong style={{ color: "var(--success-700)" }}>true</strong>
