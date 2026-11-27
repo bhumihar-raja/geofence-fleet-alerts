@@ -39,6 +39,11 @@ func NewServer(cfg config.Config, st *store.Store, hub *realtime.Hub) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
+	// "/{$}" matches the root exactly; the bare "/" below is the catch-all
+	// for everything that matches no other route.
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("/", s.handleNotFound)
+
 	mux.HandleFunc("GET /health", s.handleHealth)
 
 	mux.HandleFunc("POST /geofences", s.handleCreateGeofence)
@@ -166,6 +171,104 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
+
+type endpoint struct {
+	Method      string `json:"method"`
+	Path        string `json:"path"`
+	Description string `json:"description"`
+}
+
+// routes is the single source of truth for what this API exposes. It drives
+// the index at /, and lets the catch-all tell "no such path" apart from
+// "wrong method for a real path".
+var routes = []endpoint{
+	{"GET", "/health", "Liveness and database reachability"},
+	{"POST", "/geofences", "Create a geofence from a closed ring of [lat, lng] pairs"},
+	{"GET", "/geofences", "List geofences, optionally filtered by category"},
+	{"POST", "/vehicles", "Register a vehicle"},
+	{"GET", "/vehicles", "List registered vehicles"},
+	{"POST", "/vehicles/location", "Record a position; detects entry and exit, and pushes alerts"},
+	{"GET", "/vehicles/location/{vehicle_id}", "Latest position and the zones the vehicle is inside"},
+	{"POST", "/alerts/configure", "Create an alert rule"},
+	{"GET", "/alerts", "List alert rules, optionally filtered by geofence or vehicle"},
+	{"PATCH", "/alerts/{alert_id}", "Pause or resume a rule"},
+	{"DELETE", "/alerts/{alert_id}", "Delete a rule; delivered alerts stay in history"},
+	{"GET", "/violations/history", "Entry and exit history with filters and paging"},
+	{"GET", "/ws/alerts", "WebSocket stream of live alerts"},
+}
+
+// methodsFor returns the methods registered for a request path, treating a
+// {placeholder} segment as matching any single segment.
+func methodsFor(path string) []string {
+	want := strings.Split(strings.Trim(path, "/"), "/")
+
+	var allowed []string
+	for _, route := range routes {
+		have := strings.Split(strings.Trim(route.Path, "/"), "/")
+		if len(have) != len(want) {
+			continue
+		}
+
+		match := true
+		for i, segment := range have {
+			isParam := strings.HasPrefix(segment, "{") && strings.HasSuffix(segment, "}")
+			if !isParam && segment != want[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			allowed = append(allowed, route.Method)
+		}
+	}
+	return allowed
+}
+
+type indexResponse struct {
+	Service   string     `json:"service"`
+	Status    string     `json:"status"`
+	Docs      string     `json:"docs"`
+	Endpoints []endpoint `json:"endpoints"`
+	httpx.Timed
+}
+
+// handleIndex answers the API root. Without it, opening the service in a
+// browser returns a bare "404 page not found", which looks broken even
+// though nothing is. This lists what the service actually offers.
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+
+	httpx.WriteJSON(w, http.StatusOK, start, &indexResponse{
+		Service:   "geofence-alerts",
+		Status:    "ok",
+		Docs:      "https://github.com/bhumihar-raja/geofence-fleet-alerts/blob/mapup-assignment/SETUP.md",
+		Endpoints: routes,
+	})
+}
+
+// handleNotFound returns the same JSON envelope as every other response,
+// rather than net/http's plain-text default, so a mistyped path is as
+// machine-readable as any other error and still reports time_ns.
+//
+// Registering a catch-all means ServeMux no longer gets to answer a wrong
+// method on a real path with its own 405, so that case is reconstructed
+// here from the route table — a mistyped path and a mistyped verb are
+// different mistakes and deserve different answers.
+func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+
+	if allowed := methodsFor(r.URL.Path); len(allowed) > 0 {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		httpx.WriteError(w, http.StatusMethodNotAllowed, start, "method_not_allowed",
+			r.Method+" is not supported on "+r.URL.Path+".",
+			"allowed: "+strings.Join(allowed, ", "))
+		return
+	}
+
+	httpx.WriteError(w, http.StatusNotFound, start, "not_found",
+		"No route matches "+r.Method+" "+r.URL.Path+".",
+		"GET / lists the available endpoints")
+}
 
 type healthResponse struct {
 	Status  string `json:"status"`
