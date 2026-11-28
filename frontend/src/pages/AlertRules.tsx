@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, formatTimeNs } from "../api/client";
 import type { AlertRule, RuleEventType } from "../api/types";
 import { AppShell } from "../components/AppShell";
+import { SearchSelect } from "../components/SearchSelect";
 import {
   Banner,
   Card,
@@ -26,6 +27,16 @@ const EVENT_TYPES: { value: RuleEventType; title: string; blurb: string }[] = [
 
 export function AlertRulesPage() {
   const { geofences, vehicles, categoryById, stream } = useAppData();
+
+  const geofenceOptions = useMemo(
+    () => geofences.map((g) => ({ value: g.id, label: g.name, hint: g.category })),
+    [geofences],
+  );
+  const vehicleOptions = useMemo(
+    () =>
+      vehicles.map((v) => ({ value: v.id, label: v.vehicle_number, hint: v.driver_name })),
+    [vehicles],
+  );
 
   const [rules, setRules] = useState<AlertRule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,32 +175,24 @@ export function AlertRulesPage() {
             subtitle={`${rules.length} rules`}
             actions={
               <>
-                <select
-                  aria-label="Filter by geofence"
-                  value={filterGeofence}
-                  onChange={(e) => setFilterGeofence(e.target.value)}
-                  style={{ width: 200 }}
-                >
-                  <option value="">All geofences</option>
-                  {geofences.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter by vehicle"
-                  value={filterVehicle}
-                  onChange={(e) => setFilterVehicle(e.target.value)}
-                  style={{ width: 200 }}
-                >
-                  <option value="">All vehicles</option>
-                  {vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.vehicle_number}
-                    </option>
-                  ))}
-                </select>
+                <div style={{ width: 200 }}>
+                  <SearchSelect
+                    ariaLabel="Filter by geofence"
+                    options={geofenceOptions}
+                    value={filterGeofence}
+                    onChange={setFilterGeofence}
+                    anyLabel="All geofences"
+                  />
+                </div>
+                <div style={{ width: 200 }}>
+                  <SearchSelect
+                    ariaLabel="Filter by vehicle"
+                    options={vehicleOptions}
+                    value={filterVehicle}
+                    onChange={setFilterVehicle}
+                    anyLabel="All vehicles"
+                  />
+                </div>
               </>
             }
             bodyless
@@ -333,32 +336,28 @@ export function AlertRulesPage() {
               {created && <Banner kind="success" title={created} />}
 
               <Field label="Geofence" required>
-                <select
+                <SearchSelect
+                  options={geofenceOptions}
                   value={geofenceId}
-                  onChange={(e) => setGeofenceId(e.target.value)}
+                  onChange={setGeofenceId}
                   required
-                >
-                  {geofences.length === 0 && <option value="">No geofences yet</option>}
-                  {geofences.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name} ({g.category})
-                    </option>
-                  ))}
-                </select>
+                  placeholder={
+                    geofences.length === 0 ? "No geofences yet" : "Type to search…"
+                  }
+                  disabled={geofences.length === 0}
+                />
               </Field>
 
               <Field
                 label="Vehicle"
                 hint="Leave blank and the rule applies to every vehicle, including ones registered later."
               >
-                <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
-                  <option value="">All vehicles</option>
-                  {vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.vehicle_number} · {v.driver_name}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect
+                  options={vehicleOptions}
+                  value={vehicleId}
+                  onChange={setVehicleId}
+                  anyLabel="All vehicles"
+                />
               </Field>
 
               <fieldset style={{ margin: 0, padding: 0, border: 0 }}>

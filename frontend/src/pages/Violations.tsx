@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, formatTimeNs } from "../api/client";
 import type { Violation } from "../api/types";
 import { AppShell } from "../components/AppShell";
+import { SearchSelect } from "../components/SearchSelect";
 import {
   Banner,
   Card,
@@ -26,6 +27,16 @@ function toInstant(local: string): string | undefined {
 
 export function ViolationsPage() {
   const { geofences, vehicles, categoryById, stream } = useAppData();
+
+  const geofenceOptions = useMemo(
+    () => geofences.map((g) => ({ value: g.id, label: g.name, hint: g.category })),
+    [geofences],
+  );
+  const vehicleOptions = useMemo(
+    () =>
+      vehicles.map((v) => ({ value: v.id, label: v.vehicle_number, hint: v.driver_name })),
+    [vehicles],
+  );
 
   const [vehicleId, setVehicleId] = useState("");
   const [geofenceId, setGeofenceId] = useState("");
@@ -108,27 +119,23 @@ export function ViolationsPage() {
         >
           <div style={{ flex: "1 1 190px", minWidth: 170 }}>
             <Field label="Vehicle">
-              <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
-                <option value="">All vehicles</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.vehicle_number}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect
+                options={vehicleOptions}
+                value={vehicleId}
+                onChange={setVehicleId}
+                anyLabel="All vehicles"
+              />
             </Field>
           </div>
 
           <div style={{ flex: "1 1 210px", minWidth: 180 }}>
             <Field label="Geofence">
-              <select value={geofenceId} onChange={(e) => setGeofenceId(e.target.value)}>
-                <option value="">All geofences</option>
-                {geofences.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect
+                options={geofenceOptions}
+                value={geofenceId}
+                onChange={setGeofenceId}
+                anyLabel="All geofences"
+              />
             </Field>
           </div>
 

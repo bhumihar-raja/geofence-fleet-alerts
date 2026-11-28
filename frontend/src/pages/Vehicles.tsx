@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, formatTimeNs } from "../api/client";
 import type {
   GeofenceContext,
@@ -8,6 +8,7 @@ import type {
 } from "../api/types";
 import { AppShell } from "../components/AppShell";
 import { MapLegend, MapView } from "../components/MapView";
+import { SearchSelect } from "../components/SearchSelect";
 import {
   Banner,
   Card,
@@ -72,6 +73,16 @@ export function VehiclesPage() {
   useEffect(() => {
     if (!vehicleId && vehicles.length > 0) setVehicleId(vehicles[0].id);
   }, [vehicles, vehicleId]);
+
+  const vehicleOptions = useMemo(
+    () =>
+      vehicles.map((v) => ({
+        value: v.id,
+        label: v.vehicle_number,
+        hint: v.driver_name,
+      })),
+    [vehicles],
+  );
 
   // Current position and zone membership per vehicle, for the fleet table.
   const [snapshots, setSnapshots] = useState<Record<string, Snapshot>>({});
@@ -375,19 +386,17 @@ export function VehiclesPage() {
                 <Banner kind="error" title={sendError.message} details={sendError.details} />
               )}
 
-              <Field label="Vehicle" required>
-                <select
+              <Field label="Vehicle" required hint="Search by number or driver">
+                <SearchSelect
+                  options={vehicleOptions}
                   value={vehicleId}
-                  onChange={(e) => setVehicleId(e.target.value)}
+                  onChange={setVehicleId}
                   required
-                >
-                  {vehicles.length === 0 && <option value="">No vehicles registered</option>}
-                  {vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.vehicle_number} · {v.driver_name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder={
+                    vehicles.length === 0 ? "No vehicles registered" : "Type to search…"
+                  }
+                  disabled={vehicles.length === 0}
+                />
               </Field>
 
               <div className="grid-2">
