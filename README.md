@@ -26,7 +26,7 @@ Full instructions, API examples and the architecture write-up are in
 | **Deployed API** | https://geofence-api-871k.onrender.com — try [`/health`](https://geofence-api-871k.onrender.com/health) |
 | Alert stream | `wss://geofence-api-871k.onrender.com/ws/alerts` |
 | Walkthrough video | *(add the unlisted YouTube / Loom link here)* |
-| Docker Hub image | *(add `<user>/geofence-alerts-api:1.0.0` here)* |
+| **Docker Hub image** | `abhijeet2806/geofence-alerts-api:1.0.0` — [hub.docker.com](https://hub.docker.com/r/abhijeet2806/geofence-alerts-api) |
 | UI design canvas | *(private Claude artifact — share before sending)* |
 
 Both services run on Render's free plans, deployed from

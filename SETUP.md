@@ -545,3 +545,25 @@ user to be allowed to create it. Render's managed Postgres supports PostGIS,
 and the blueprint's database owner has the rights. If a deploy fails at that
 line, connect with `psql` and run `CREATE EXTENSION postgis;` once by hand,
 then redeploy.
+
+### Running the published image
+
+The backend is on Docker Hub as a multi-architecture image (linux/amd64 and
+linux/arm64):
+
+```bash
+docker run --rm -p 8080:8080 \
+  -e DATABASE_URL="postgres://user:pass@host:5432/geofence?sslmode=require" \
+  -e ALLOW_UNAUTHENTICATED=true \
+  abhijeet2806/geofence-alerts-api:1.0.0
+```
+
+The database must have PostGIS available; the schema is applied on boot.
+
+A note on how it was built: this image is produced with
+[`ko`](https://ko.build), which builds and pushes an OCI image without a
+Docker daemon, on a machine that had none. It is the same `./cmd/server`
+binary, on a distroless static base, running as a non-root user with CA
+certificates included. `backend/Dockerfile` remains the canonical build and
+is what Docker Compose and Render use; the two differ only in base image, not
+in the program they run.
